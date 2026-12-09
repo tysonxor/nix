@@ -1,6 +1,6 @@
 { config, pkgs, vmName, ... }:
 {
-  imports = [ ./shared.nix ];
+  imports = [ ./shared.nix ./nvim.nix ];
 
   # rebuild THIS guest from inside the VM (vmName = its flake target, e.g. "personal")
   programs.zsh.shellAliases.rebuild = "home-manager switch --flake ~/nix#${vmName}";
@@ -34,19 +34,14 @@
     };
   };
 
-  # --- Neovim binary + LazyVim's native toolchain ---
-  # NOTE: plain package install, NOT programs.neovim. LazyVim/lazy.nvim
-  # manages plugins itself; Nix only provides the binary + build deps.
+  # --- Neovim binary (LazyVim) ---
+  # Plain package install, NOT programs.neovim: LazyVim/lazy.nvim manages its
+  # own plugins; Nix only provides the binary here. The shared nvim build/
+  # runtime toolchain (ripgrep, fd, fzf, lazygit, gcc, gnumake, tree-sitter,
+  # nodejs, unzip) lives in ./nvim.nix — the single source of truth shared
+  # with the Mac host.
   home.packages = with pkgs; [
     neovim
-    ripgrep
-    fd
-    fzf
-    lazygit
-    gcc           # C compiler for tree-sitter parser compilation
-    gnumake
-    tree-sitter   # parser CLI required by nvim-treesitter 'main' branch (mason can't install it in the sealed guest)
-    nodejs        # some LSPs / Copilot
     claude-code   # the `claude` CLI; Bash sandbox enforced via /etc/claude-code (see lima/guest.yaml)
     pi-coding-agent # the `pi` CLI (earendil-works harness); MIT-licensed, so no allowUnfreePredicate entry needed. Note: NOT covered by the claude-code managed-settings sandbox — the Lima VM (no host mounts) is its boundary.
     git

@@ -11,7 +11,7 @@ let
   };
 in
 {
-  imports = [ ./shared.nix ];
+  imports = [ ./shared.nix ./nvim.nix ];
 
   home.username = "tyson";
   home.homeDirectory = "/Users/tyson";
@@ -24,15 +24,9 @@ in
     pkgs.age
     pkgs.yq-go   # robust .sops.yaml edits for `vm new` / `vm rekey`
 
-    # kickstart.nvim runtime deps: telescope/grep (ripgrep, fd), treesitter
-    # parser install/compilation (tree-sitter CLI + gcc, gnumake), and
-    # mason/plugin unpacking (unzip).
-    pkgs.ripgrep
-    pkgs.fd
-    pkgs.tree-sitter
-    pkgs.gcc
-    pkgs.gnumake
-    pkgs.unzip
+    # kickstart.nvim's runtime toolchain (ripgrep, fd, fzf, lazygit, gcc,
+    # gnumake, tree-sitter, nodejs, unzip) now comes from ./nvim.nix — the
+    # single source of truth shared with the guests, so the two can't drift.
   ];
 
   programs.git = {
@@ -91,16 +85,16 @@ in
       p.lua p.vim p.vimdoc p.bash p.nix p.markdown p.markdown_inline p.query
     ])}/parser";
 
-  # File tree (neo-tree.nvim). kickstart ships this as an opt-in module but
-  # leaves its `require 'kickstart.plugins.neo-tree'` commented out in init.lua
-  # — which we can't uncomment since init.lua is a read-only store symlink.
-  # Instead, ship kickstart's own neo-tree module (stays pinned with `rev`) and
-  # load it from a `plugin/` file, which Neovim auto-sources after init.lua.
-  # neo-tree installs its plugins via vim.pack on first launch. Toggle with `\`.
-  xdg.configFile."nvim/lua/kickstart/plugins/neo-tree.lua".source =
-    "${kickstart}/lua/kickstart/plugins/neo-tree.lua";
-  xdg.configFile."nvim/plugin/kickstart-neo-tree.lua".text = ''
-    require 'kickstart.plugins.neo-tree'
+  # File navigation: oil.nvim instead of a sidebar tree. Edit the filesystem
+  # like a normal buffer — `-` opens the parent directory, then rename/move/
+  # delete by editing lines and `:w`. Installed via Neovim's built-in vim.pack
+  # (the same mechanism kickstart uses), from a plugin/ file that auto-sources
+  # after init.lua. Like all vim.pack plugins here, oil is fetched at runtime
+  # into ~/.local/share/nvim (writable) — not pinned by Nix.
+  xdg.configFile."nvim/plugin/oil.lua".text = ''
+    vim.pack.add({ 'https://github.com/stevearc/oil.nvim' })
+    require('oil').setup()
+    vim.keymap.set('n', '-', '<cmd>Oil<cr>', { desc = 'Open parent directory (oil)' })
   '';
 
  # programs.zsh = {

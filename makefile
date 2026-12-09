@@ -17,4 +17,4 @@ shell:  ## shell into a guest:  make shell NAME=clientx
 	limactl shell $(NAME)
 
 rebuild:  ## rebuild Mac host:
-	sudo darwin-rebuild switch --flake $(REPO)#machost
+	sudo darwin-rebuild switch --flake $(REPO)#mac

@@ -1,6 +1,9 @@
 # Must be OS Agnostic! Shared between Linux and Mac
-{ ... }:
+{ pkgs, ... }:
 {
+  # Shared CLI tools (OS-agnostic — host + every guest).
+  home.packages = [ pkgs.csvlens ];  # fast TUI CSV viewer: `csvlens file.csv`
+
   programs.zsh = {
     enable = true;
     autosuggestion.enable = true;
