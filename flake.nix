@@ -9,6 +9,10 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
     sops-nix.url = "github:Mic92/sops-nix";
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
+    # Pi coding agent, latest release (nixpkgs lags well behind). `stable`
+    # tracks the newest tagged release; flake.lock pins the exact rev.
+    pi.url = "github:earendil-works/pi/stable";
+    pi.inputs.nixpkgs.follows = "nixpkgs"; # dedupe closure; drop if it breaks the build
   };
 
   outputs = inputs@{ self, nix-darwin, nixpkgs, home-manager, ... }:
@@ -16,6 +20,12 @@
     # not all unfree packages — least privilege.
     guestPkgs = import nixpkgs {
       system = "aarch64-linux";
+      # Override the (stale) nixpkgs pi-coding-agent with the upstream flake's
+      # latest release. guests.nix references `pi-coding-agent` via `with pkgs`,
+      # so this swap needs no change there.
+      overlays = [
+        (final: prev: { pi-coding-agent = inputs.pi.packages.${prev.system}.default; })
+      ];
       config.allowUnfreePredicate = pkg:
         builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "terraform" ];
     };

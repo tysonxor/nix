@@ -110,6 +110,28 @@ provision:
         }
       }
       JSON
+  - mode: system
+    script: |
+      #!/usr/bin/env bash
+      set -eux
+      # --- swap: 8 GiB disk overflow so memory spikes don't trip the OOM killer ---
+      # The VM has 8 GiB RAM and NO swap by default, so a build spike (pi's
+      # TypeScript monorepo compiles from source, tsc/tsgo are memory-hungry)
+      # fills RAM and the kernel kills nix-daemon ("daemon disconnected").
+      # Swap is a safety net for bursts, NOT a substitute for RAM — a sustained
+      # over-8-GiB working set will thrash (slow) rather than crash. Bump the
+      # `memory:` field above if OOM persists during normal dev.
+      # Idempotent: safe to re-run; only creates/enables what's missing.
+      if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
+        if [ ! -f /swapfile ]; then
+          fallocate -l 8G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=8192
+          chmod 600 /swapfile
+          mkswap /swapfile
+        fi
+        swapon /swapfile
+      fi
+      grep -q '^/swapfile[[:space:]]' /etc/fstab || \
+        printf '/swapfile none swap sw 0 0\n' >> /etc/fstab
   - mode: user
     script: |
       #!/usr/bin/env bash

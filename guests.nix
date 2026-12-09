@@ -48,6 +48,7 @@
     tree-sitter   # parser CLI required by nvim-treesitter 'main' branch (mason can't install it in the sealed guest)
     nodejs        # some LSPs / Copilot
     claude-code   # the `claude` CLI; Bash sandbox enforced via /etc/claude-code (see lima/guest.yaml)
+    pi-coding-agent # the `pi` CLI (earendil-works harness); MIT-licensed, so no allowUnfreePredicate entry needed. Note: NOT covered by the claude-code managed-settings sandbox — the Lima VM (no host mounts) is its boundary.
     git
     curl
     nerd-fonts.jetbrains-mono
