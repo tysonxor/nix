@@ -10,6 +10,10 @@
   home.stateVersion = "24.05";              # match host; set once
   home.sessionVariables.TERM = "xterm-256color"; # fixes weirness with zsh
   home.sessionVariables.DOCKER_HOST = "unix:///run/user/501/podman/podman.sock";
+  # Stable, short path for pi's getPackageDir() instead of the /nix/store hash path
+  # (store paths tokenize poorly and bloat the system prompt's <docs> pointer).
+  home.sessionVariables.PI_PACKAGE_DIR =
+    "${config.home.homeDirectory}/.nix-profile/lib/pi/node_modules/@earendil-works/pi-coding-agent";
 
   # --- sops-nix: shared machinery only, NO secrets here (snowflake per guest) ---
   # The age PRIVATE key is placed by `vm create` (limactl copy) at this path.
