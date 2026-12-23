@@ -24,10 +24,30 @@ in
     pkgs.age
     pkgs.yq-go   # robust .sops.yaml edits for `vm new` / `vm rekey`
 
+    # Python on the host is managed by uv, not Nix: prebuilt interpreters, no
+    # local compile, per-project versions via .python-version. One-time setup
+    # (not declarative — re-run on a fresh Mac):
+    #   uv python install 3.14.11
+    # That links only python3.14 into ~/.local/bin. Deliberately NO --default:
+    # that would also link python3, shadowing macOS's /usr/bin/python3.
+    pkgs.uv
+
+    # `python` -> uv's 3.14. A real executable (not a shell alias) so it also
+    # works for `#!/usr/bin/env python` scripts and editors. macOS has had no
+    # `python` since 12.3, so this shadows nothing; `python3` stays Apple's.
+    # Tracks `uv python upgrade`, which repoints the python3.14 link.
+    (pkgs.writeShellScriptBin "python" ''
+      exec "$HOME/.local/bin/python3.14" "$@"
+    '')
+
     # kickstart.nvim's runtime toolchain (ripgrep, fd, fzf, lazygit, gcc,
     # gnumake, tree-sitter, nodejs, unzip) now comes from ./nvim.nix — the
     # single source of truth shared with the guests, so the two can't drift.
   ];
+
+  # uv's install dir (python3.14, `uv tool install` binaries). It's prepended,
+  # but holds no python3, so macOS's /usr/bin/python3 is not shadowed.
+  home.sessionPath = [ "$HOME/.local/bin" ];
 
   programs.git = {
     enable = true;
