@@ -100,9 +100,16 @@ EOF
 
   genkey)
     # Generate a fresh ed25519 SSH keypair for this VM: store the PRIVATE key in
-    # its sops secrets (ssh_key -> ~/.ssh/id_ed25519 in the guest) and print the
-    # PUBLIC key to register on GitHub. Saves hand-generating + pasting a key.
+    # its sops secrets and print the PUBLIC key to register. Saves hand-generating
+    # + pasting a key. One VM can hold several keys, one sops secret each:
+    #   vm genkey <name>                  -> ssh_key (GitHub, ~/.ssh/id_ed25519)
+    #   vm genkey <name> gitlab_ssh_key   -> any other secret name you choose
+    # A non-default secret also needs a sops.secrets entry (its path in the
+    # guest) and a programs.ssh host entry in vm-configs/<name>.nix.
     need_name
+    secret="${3:-ssh_key}"
+    # Restrict to a plain YAML key: it's interpolated into sops/yq expressions.
+    [[ "$secret" =~ ^[A-Za-z0-9_]+$ ]] || { echo "ERROR: secret name must be letters, digits or _ (got '$secret')."; exit 1; }
     SECRETS="$REPO/vm-configs/$name/secrets.yaml"
     KEYFILE="$KEYDIR/$name.age"
     [ -f "$SECRETS" ] || { echo "ERROR: no secrets for '$name'. Run: vm new $name"; exit 1; }
@@ -111,26 +118,38 @@ EOF
       command -v "$bin" >/dev/null || { echo "ERROR: '$bin' not on PATH (git add home.nix && vm rebuild)."; exit 1; }
     done
     # Don't silently clobber a key that's already been filled in.
-    CUR=$(SOPS_AGE_KEY_FILE="$KEYFILE" sops -d --extract '["ssh_key"]' "$SECRETS" 2>/dev/null || true)
+    CUR=$(SOPS_AGE_KEY_FILE="$KEYFILE" sops -d --extract "[\"$secret\"]" "$SECRETS" 2>/dev/null || true)
     if [ -n "$CUR" ] && [ "$CUR" != "REPLACE_ME" ]; then
-      read -r -p "ssh_key is already set for '$name'. Replace it with a fresh keypair? [y/N] " ans
+      read -r -p "$secret is already set for '$name'. Replace it with a fresh keypair? [y/N] " ans
       [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "aborted."; exit 1; }
     fi
+    # Key comment: plain VM name for the default key (unchanged), else name-secret.
+    COMMENT="$name"; [ "$secret" = "ssh_key" ] || COMMENT="$name-$secret"
     TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-    ssh-keygen -t ed25519 -C "$name" -f "$TMP/id_ed25519" -N "" >/dev/null
+    ssh-keygen -t ed25519 -C "$COMMENT" -f "$TMP/id_ed25519" -N "" >/dev/null
     # $(...) strips trailing newlines, but an OpenSSH key MUST end in one — keep it.
     KEY="$(cat "$TMP/id_ed25519"; echo x)"; KEY="${KEY%x}"
     # decrypt -> set the multiline key with yq -> re-encrypt (recipient from .sops.yaml)
     ( cd "$REPO"
       SOPS_AGE_KEY_FILE="$KEYFILE" sops -d -i "vm-configs/$name/secrets.yaml"
-      KEY="$KEY" yq -i '.ssh_key = strenv(KEY)' "vm-configs/$name/secrets.yaml"
+      KEY="$KEY" yq -i ".$secret = strenv(KEY)" "vm-configs/$name/secrets.yaml"
       sops -e -i "vm-configs/$name/secrets.yaml" )
-    echo "==> Stored a fresh ed25519 private key in vm-configs/$name/secrets.yaml"
+    echo "==> Stored a fresh ed25519 private key as '$secret' in vm-configs/$name/secrets.yaml"
     echo ""
-    echo "  Public key — add at https://github.com/settings/keys :"
+    case "$secret" in
+      *gitlab*) URL="https://gitlab.com/-/user_settings/ssh_keys" ;;
+      *)        URL="https://github.com/settings/keys" ;;
+    esac
+    echo "  Public key — add at $URL :"
     echo "  ----------------------------------------"
     cat "$TMP/id_ed25519.pub"
     echo "  ----------------------------------------"
+    if [ "$secret" != "ssh_key" ]; then
+      echo ""
+      echo "  Make sure vm-configs/$name.nix declares it, e.g.:"
+      echo "    sops.secrets.\"$secret\" = { path = \"/home/tyson.guest/.ssh/id_ed25519_<host>\"; mode = \"0600\"; };"
+      echo "    programs.ssh.settings.\"<host>\" = { identityFile = \"~/.ssh/id_ed25519_<host>\"; identitiesOnly = true; };"
+    fi
     ;;
 
   rekey)
@@ -217,7 +236,8 @@ vm — manage dev guests
 
   vm new <name>       scaffold a new identity (age key + .sops.yaml + GitHub SSH key + vm-configs/<name>.nix)
   vm secrets <name>   edit/rotate this VM's sops secrets
-  vm genkey <name>    generate a fresh GitHub SSH keypair for this VM (prints the public key)
+  vm genkey <name> [secret]   generate a fresh SSH keypair for this VM (prints the public key);
+                      secret defaults to ssh_key (GitHub), e.g. vm genkey <name> gitlab_ssh_key
   vm rekey <name>     rotate this VM's age key + re-encrypt its secrets
   vm create <name>    create + bootstrap a guest
   vm destroy <name>   stop + delete a guest
